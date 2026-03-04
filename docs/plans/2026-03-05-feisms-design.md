@@ -128,6 +128,20 @@ data class ForwardRule(
 | `RECEIVE_BOOT_COMPLETED` | 开机自启动 | 普通权限 |
 | `POST_NOTIFICATIONS` | Android 13+ 显示通知 | 运行时申请 |
 
+## 低电量告警
+
+当手机**未接电源**且**电量低于 20%** 时，发送一条飞书卡片通知。使用**红色 (red)** 卡片头以区分普通短信通知（蓝色）。
+- 通过 `ACTION_BATTERY_CHANGED` BroadcastReceiver 监听电池状态
+- 每次低电量只告警一次，充电后重置
+- 告警 Webhook URL 可单独配置
+
+### 卡片颜色
+
+| 消息类型 | 卡片颜色 |
+|----------|----------|
+| 短信通知 | 蓝色 (blue) |
+| 低电量告警 | 红色 (red) |
+
 ## 后台保活
 
 - **Foreground Service + 常驻通知**: Android 8.0+ 后台运行标准方案
