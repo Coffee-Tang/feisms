@@ -15,6 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +81,7 @@ fun FeiSmsScreen(configStore: ConfigStore) {
     var rules by remember { mutableStateOf(configStore.rules) }
     var batteryAlertEnabled by remember { mutableStateOf(configStore.batteryAlertEnabled) }
     var batteryWebhookUrl by remember { mutableStateOf(configStore.batteryWebhookUrl) }
+    var editMode by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
     val simCards = remember { detectSimCards(context) }
@@ -93,7 +97,18 @@ fun FeiSmsScreen(configStore: ConfigStore) {
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("FeiSMS 短信转发") })
+            TopAppBar(
+                title = { Text("FeiSMS 短信转发") },
+                actions = {
+                    IconButton(onClick = { editMode = !editMode }) {
+                        Icon(
+                            imageVector = if (editMode) Icons.Default.Lock else Icons.Default.Edit,
+                            contentDescription = if (editMode) "锁定" else "编辑",
+                            tint = if (editMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            )
         }
     ) { padding ->
         Column(
@@ -138,6 +153,7 @@ fun FeiSmsScreen(configStore: ConfigStore) {
             rules.forEachIndexed { index, rule ->
                 SimRuleCard(
                     rule = rule,
+                    editMode = editMode,
                     onUpdate = { updated ->
                         rules = rules.toMutableList().also { it[index] = updated }
                         configStore.rules = rules
@@ -183,7 +199,8 @@ fun FeiSmsScreen(configStore: ConfigStore) {
                             onCheckedChange = {
                                 batteryAlertEnabled = it
                                 configStore.batteryAlertEnabled = it
-                            }
+                            },
+                            enabled = editMode
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -195,7 +212,8 @@ fun FeiSmsScreen(configStore: ConfigStore) {
                         },
                         label = { Text("低电量告警 Webhook URL") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        enabled = editMode
                     )
                 }
             }
@@ -215,6 +233,7 @@ fun FeiSmsScreen(configStore: ConfigStore) {
 @Composable
 fun SimRuleCard(
     rule: ForwardRule,
+    editMode: Boolean,
     onUpdate: (ForwardRule) -> Unit,
     onTest: (ForwardRule) -> Unit
 ) {
@@ -238,7 +257,8 @@ fun SimRuleCard(
                     onCheckedChange = {
                         enabled = it
                         onUpdate(rule.copy(enabled = it))
-                    }
+                    },
+                    enabled = editMode
                 )
             }
 
@@ -252,7 +272,8 @@ fun SimRuleCard(
                 },
                 label = { Text("手机号") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                enabled = editMode
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -265,14 +286,15 @@ fun SimRuleCard(
                 },
                 label = { Text("飞书 Webhook URL") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                enabled = editMode
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Button(
                 onClick = { onTest(rule.copy(simPhoneNumber = phoneNumber, webhookUrl = webhookUrl)) },
-                enabled = webhookUrl.isNotBlank(),
+                enabled = editMode && webhookUrl.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("发送测试消息")
