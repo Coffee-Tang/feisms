@@ -15,6 +15,8 @@ class ConfigStore(context: Context) {
     companion object {
         private const val KEY_GLOBAL_ENABLED = "global_enabled"
         private const val KEY_RULES = "rules"
+        private const val KEY_BATTERY_WEBHOOK = "battery_webhook_url"
+        private const val KEY_BATTERY_ALERT_ENABLED = "battery_alert_enabled"
 
         fun serializeRules(rules: List<ForwardRule>): String = Gson().toJson(rules)
 
@@ -32,6 +34,14 @@ class ConfigStore(context: Context) {
     var rules: List<ForwardRule>
         get() = deserializeRules(prefs.getString(KEY_RULES, null))
         set(value) = prefs.edit().putString(KEY_RULES, serializeRules(value)).apply()
+
+    var batteryWebhookUrl: String
+        get() = prefs.getString(KEY_BATTERY_WEBHOOK, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BATTERY_WEBHOOK, value).apply()
+
+    var batteryAlertEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BATTERY_ALERT_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_BATTERY_ALERT_ENABLED, value).apply()
 
     fun findRuleForSim(simSlotIndex: Int): ForwardRule? {
         return rules.firstOrNull { it.simSlotIndex == simSlotIndex && it.enabled }
