@@ -282,13 +282,17 @@ fun SimRuleCard(
 }
 
 private fun detectSimCards(context: android.content.Context): List<Pair<Int, String>> {
-    return try {
+    val result = try {
         val subscriptionManager = context.getSystemService(SubscriptionManager::class.java)
         val subs = subscriptionManager?.activeSubscriptionInfoList ?: emptyList()
         subs.map { info ->
             info.simSlotIndex to (info.carrierName?.toString() ?: "SIM ${info.simSlotIndex + 1}")
         }
     } catch (e: SecurityException) {
-        listOf(0 to "SIM 1", 1 to "SIM 2")
+        emptyList()
+    } catch (e: Exception) {
+        emptyList()
     }
+    // Fallback: if no SIM detected (permission not granted yet or no SIM), show defaults
+    return result.ifEmpty { listOf(0 to "SIM 1", 1 to "SIM 2") }
 }
