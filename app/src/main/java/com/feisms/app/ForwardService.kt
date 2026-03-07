@@ -5,8 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
 import android.content.Intent
+import android.net.Uri
 import android.os.IBinder
+import android.provider.Telephony
 import android.util.Log
 import com.feisms.app.data.ConfigStore
 import com.feisms.app.network.FeishuClient
@@ -77,7 +80,10 @@ class ForwardService : Service() {
 
         executor.execute {
             val success = FeishuClient.sendWithRetry(rule.webhookUrl, cardJson)
-            if (!success) {
+            if (success) {
+                // 转发成功，标记短信为已读
+                markSmsAsRead(sender, timestamp, body)
+            } else {
                 Log.e(TAG, "Failed to forward SMS from $sender via SIM slot $simSlot")
             }
         }
@@ -104,9 +110,62 @@ class ForwardService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("FeiSMS")
             .setContentText("短信转发服务运行中")
-            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .build()
+    }
+
+    /**
+     * 标记短信为已读
+     * @param sender 发送者号码
+     * @param timestamp 短信时间戳
+     * @param body 短信内容
+     */
+    private fun markSmsAsRead(sender: String, timestamp: Long, body: String) {
+        try {
+            // 查询短信，匹配发送者和时间戳
+            val uri = Telephony.Sms.Inbox.CONTENT_URI
+            val projection = arrayOf(Telephony.Sms._ID)
+
+            // 时间戳允许 5 秒误差
+            val timeDiff = 5000L
+            val selection = "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE} BETWEEN ? AND ? AND ${Telephony.Sms.READ} = 0"
+            val selectionArgs = arrayOf(
+                sender,
+                (timestamp - timeDiff).toString(),
+                (timestamp + timeDiff).toString()
+            )
+
+            contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idIndex = cursor.getColumnIndex(Telephony.Sms._ID)
+                    val smsId = cursor.getLong(idIndex)
+
+                    // 更新为已读
+                    val values = ContentValues().apply {
+                        put(Telephony.Sms.READ, 1)
+                    }
+                    val updated = contentResolver.update(
+                        Uri.withAppendedPath(uri, smsId.toString()),
+                        values,
+                        null,
+                        null
+                    )
+
+                    if (updated > 0) {
+                        Log.d(TAG, "Marked SMS as read: ID=$smsId, sender=$sender")
+                    } else {
+                        Log.w(TAG, "Failed to mark SMS as read: ID=$smsId")
+                    }
+                } else {
+                    Log.w(TAG, "SMS not found in database: sender=$sender, timestamp=$timestamp")
+                }
+            }
+        } catch (e: SecurityException) {
+            Log.e(TAG, "No permission to mark SMS as read", e)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error marking SMS as read", e)
+        }
     }
 }

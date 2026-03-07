@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- 备份 SharedPreferences 配置 -->
+    <include domain="sharedpref" path="config.xml"/>
+</full-backup-content>

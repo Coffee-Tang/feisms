@@ -3,8 +3,11 @@ package com.feisms.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -14,10 +17,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +54,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         configStore = ConfigStore(this)
         requestPermissions()
+        requestBatteryOptimizationExemption()
 
         setContent {
             MaterialTheme {
@@ -58,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private fun requestPermissions() {
         val permissions = mutableListOf(
             Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.READ_SMS,
             Manifest.permission.READ_PHONE_STATE
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -69,6 +78,30 @@ class MainActivity : ComponentActivity() {
         }
         if (needed.isNotEmpty()) {
             permissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    /**
+     * 请求电池优化豁免，确保锁屏时也能接收短信
+     */
+    private fun requestBatteryOptimizationExemption() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val powerManager = getSystemService(PowerManager::class.java)
+            if (!powerManager.isIgnoringBatteryOptimizations(packageName)) {
+                try {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    // 如果无法打开设置，引导用户手动设置
+                    Toast.makeText(
+                        this,
+                        "请在设置中关闭电池优化，确保锁屏时也能转发短信",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 }
@@ -95,6 +128,8 @@ fun FeiSmsScreen(configStore: ConfigStore) {
         }
     }
 
+    var showMenu by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -105,6 +140,34 @@ fun FeiSmsScreen(configStore: ConfigStore) {
                             imageVector = if (editMode) Icons.Default.Lock else Icons.Default.Edit,
                             contentDescription = if (editMode) "锁定" else "编辑",
                             tint = if (editMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Default.MoreVert, "更多")
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("导出配置") },
+                            onClick = {
+                                showMenu = false
+                                exportConfiguration(context, configStore)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("导入配置") },
+                            onClick = {
+                                showMenu = false
+                                importConfiguration(context, configStore) {
+                                    // 刷新 UI
+                                    globalEnabled = configStore.globalEnabled
+                                    rules = configStore.rules
+                                    batteryAlertEnabled = configStore.batteryAlertEnabled
+                                    batteryWebhookUrl = configStore.batteryWebhookUrl
+                                }
+                            }
                         )
                     }
                 }
@@ -317,4 +380,56 @@ private fun detectSimCards(context: android.content.Context): List<Pair<Int, Str
     }
     // Fallback: if no SIM detected (permission not granted yet or no SIM), show defaults
     return result.ifEmpty { listOf(0 to "SIM 1", 1 to "SIM 2") }
+}
+
+/**
+ * 导出配置到文件
+ */
+private fun exportConfiguration(context: android.content.Context, configStore: ConfigStore) {
+    try {
+        val configJson = configStore.exportConfig()
+        val file = File(context.getExternalFilesDir(null), "feisms_config.json")
+        file.writeText(configJson)
+
+        // 同时复制到 Download 目录方便用户访问
+        val downloadFile = File("/sdcard/Download/feisms_config.json")
+        downloadFile.writeText(configJson)
+
+        Toast.makeText(
+            context,
+            "配置已导出到：Download/feisms_config.json",
+            Toast.LENGTH_LONG
+        ).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "导出失败：${e.message}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * 从文件导入配置
+ */
+private fun importConfiguration(
+    context: android.content.Context,
+    configStore: ConfigStore,
+    onSuccess: () -> Unit
+) {
+    try {
+        val downloadFile = File("/sdcard/Download/feisms_config.json")
+        if (!downloadFile.exists()) {
+            Toast.makeText(context, "未找到配置文件：Download/feisms_config.json", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val configJson = downloadFile.readText()
+        val success = configStore.importConfig(configJson)
+
+        if (success) {
+            onSuccess()
+            Toast.makeText(context, "配置导入成功！", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "配置文件格式错误", Toast.LENGTH_SHORT).show()
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "导入失败：${e.message}", Toast.LENGTH_SHORT).show()
+    }
 }

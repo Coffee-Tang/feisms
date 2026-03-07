@@ -46,4 +46,37 @@ class ConfigStore(context: Context) {
     fun findRuleForSim(simSlotIndex: Int): ForwardRule? {
         return rules.firstOrNull { it.simSlotIndex == simSlotIndex && it.enabled }
     }
+
+    /**
+     * 导出配置为 JSON 字符串
+     */
+    fun exportConfig(): String {
+        val config = mapOf(
+            KEY_GLOBAL_ENABLED to globalEnabled,
+            KEY_RULES to rules,
+            KEY_BATTERY_WEBHOOK to batteryWebhookUrl,
+            KEY_BATTERY_ALERT_ENABLED to batteryAlertEnabled
+        )
+        return gson.toJson(config)
+    }
+
+    /**
+     * 从 JSON 字符串导入配置
+     */
+    fun importConfig(json: String): Boolean {
+        return try {
+            val type = object : TypeToken<Map<String, Any>>() {}.type
+            val config: Map<String, Any> = gson.fromJson(json, type)
+
+            prefs.edit().apply {
+                config[KEY_GLOBAL_ENABLED]?.let { putBoolean(KEY_GLOBAL_ENABLED, it as Boolean) }
+                config[KEY_RULES]?.let { putString(KEY_RULES, gson.toJson(it)) }
+                config[KEY_BATTERY_WEBHOOK]?.let { putString(KEY_BATTERY_WEBHOOK, it as String) }
+                config[KEY_BATTERY_ALERT_ENABLED]?.let { putBoolean(KEY_BATTERY_ALERT_ENABLED, it as Boolean) }
+            }.apply()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 }
