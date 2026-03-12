@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Telephony
 import android.util.Log
+import com.feisms.app.data.LogStore
 
 class SmsReceiver : BroadcastReceiver() {
 
@@ -19,7 +20,6 @@ class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
 
-        // 获取唤醒锁，确保即使在锁屏时也能处理短信
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val wakeLock = powerManager.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
@@ -47,13 +47,23 @@ class SmsReceiver : BroadcastReceiver() {
                 putExtra(ForwardService.EXTRA_SIM_SLOT, simSlot)
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(serviceIntent)
+                } else {
+                    context.startService(serviceIntent)
+                }
+            } catch (e: Exception) {
+                // 某些厂商 ROM 在后台启动前台服务会抛异常
+                Log.e(TAG, "Failed to start ForwardService", e)
+                LogStore.getInstance(context).addError("启动转发服务失败: ${e.message}")
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing received SMS", e)
+            try {
+                LogStore.getInstance(context).addError("短信接收处理异常: ${e.message}")
+            } catch (_: Exception) {}
         } finally {
-            // 服务启动后释放唤醒锁（服务会有自己的前台服务保持运行）
             if (wakeLock.isHeld) {
                 wakeLock.release()
             }

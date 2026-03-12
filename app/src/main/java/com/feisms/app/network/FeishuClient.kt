@@ -83,7 +83,13 @@ object FeishuClient {
         return gson.toJson(card)
     }
 
+    data class SendResult(val success: Boolean, val error: String? = null)
+
     fun send(webhookUrl: String, cardJson: String): Boolean {
+        return sendWithDetail(webhookUrl, cardJson).success
+    }
+
+    fun sendWithDetail(webhookUrl: String, cardJson: String): SendResult {
         val requestBody = cardJson.toRequestBody(JSON_MEDIA)
         val request = Request.Builder()
             .url(webhookUrl)
@@ -91,20 +97,26 @@ object FeishuClient {
             .build()
         return try {
             client.newCall(request).execute().use { response ->
-                response.isSuccessful
+                if (response.isSuccessful) {
+                    SendResult(true)
+                } else {
+                    SendResult(false, "HTTP ${response.code}: ${response.message}")
+                }
             }
         } catch (e: IOException) {
-            false
+            SendResult(false, "网络异常: ${e.message}")
         }
     }
 
-    fun sendWithRetry(webhookUrl: String, cardJson: String, maxRetries: Int = 3, retryDelayMs: Long = 5000): Boolean {
+    fun sendWithRetry(webhookUrl: String, cardJson: String, maxRetries: Int = 3, retryDelayMs: Long = 5000): SendResult {
+        var lastResult = SendResult(false, "未执行")
         repeat(maxRetries) { attempt ->
-            if (send(webhookUrl, cardJson)) return true
+            lastResult = sendWithDetail(webhookUrl, cardJson)
+            if (lastResult.success) return lastResult
             if (attempt < maxRetries - 1) {
                 Thread.sleep(retryDelayMs)
             }
         }
-        return false
+        return lastResult
     }
 }

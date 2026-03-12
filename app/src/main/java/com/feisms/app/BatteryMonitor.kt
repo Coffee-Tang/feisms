@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import com.feisms.app.data.ConfigStore
+import com.feisms.app.data.LogStore
 import com.feisms.app.network.FeishuClient
 import java.text.SimpleDateFormat
 import java.util.*
@@ -16,6 +17,7 @@ class BatteryMonitor(private val context: Context) {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val alertSent = AtomicBoolean(false)
+    private val logStore = LogStore.getInstance(context)
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
@@ -55,7 +57,10 @@ class BatteryMonitor(private val context: Context) {
         val json = FeishuClient.buildBatteryAlertJson(level, timeStr)
 
         executor.execute {
-            FeishuClient.sendWithRetry(webhookUrl, json)
+            val result = FeishuClient.sendWithRetry(webhookUrl, json)
+            if (!result.success) {
+                logStore.addError("低电量告警发送失败: ${result.error}")
+            }
         }
     }
 }
